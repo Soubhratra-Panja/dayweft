@@ -23,6 +23,7 @@ Review the category, duration, times and date. On the initial example, leave **R
 
 - An exclamation mark sets high priority. Use `at` to pin a task, `after` for the earliest start and `by` for a finish deadline. Use `9am` or `09:00` for an unambiguous time. Dates without a keyword use the selected day.
 - Select a title to edit or move it. On desktop, drag an unfinished title to another date in the strip. Copy a day or move unfinished work forward.
+- **Balance the next 7 days** previews changes to daily workloads. It searches later days for flexible tasks without finish deadlines. It skips moves that displace an already scheduled task, keeps logged work and appointments in place, and offers filters for overflow and weekends. Times can change within a date. Review the moves before applying them.
 - Start a focus timer with the play button. Use the circle in **My tasks** to log actual minutes. A completed time slot stays put, even when the logged time differs. Reopen a task to make it editable.
 - Open **Insights** to compare the estimates with actual minutes. Try **Your pace → Details** to see how the model interprets a new title.
 - **Files** exports a day as an ICS calendar, prints a schedule and makes a JSON backup. Calendar export uses local clock times and includes scheduled slots only. It does not sync changes back.

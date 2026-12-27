@@ -279,7 +279,82 @@ const Planner = (() => {
       finish: finishes.sort((a, b) => a - b)[Math.floor(runs * 0.9)],
     };
   }
+  // Rebalance the next seven local dates, moving only unfinished work
+  // without a fixed start or finish deadline from the selected day.
+  // A destination is accepted only when it can still schedule all the
+  // work that fit before the insertion. Committed moves only go forward.
+  function balance(
+    workspaceData,
+    date,
+    { overflowOnly = false, skipWeekend = false, activeId = null } = {},
+  ) {
+    const data = workspace(workspaceData);
+    const original = data.days[date] || defaults();
+    const dates = Array.from({ length: 7 }, (_, i) => shift(date, i)).filter(validDate);
+    const rows = dates.map((key, i) => {
+      const d = data.days[key] || { ...original, tasks: [], resume: null };
+      const before = solve(d),
+        weekend = [0, 6].includes(new Date(key + 'T12:00:00').getDay());
+      return { key, d, before, plan: before, off: i > 0 && skipWeekend && weekend };
+    });
+    const source = rows[0];
+    const countMissing = (row, id) => row.plan.missed.some((b) => b.task.id === id);
+    function protectedTasks(row, next) {
+      const ids = new Set(next.blocks.map((b) => b.task.id));
+      return row.plan.blocks.every((b) => ids.has(b.task.id));
+    }
+    const utilization = (d) => d.tasks.reduce((sum, t) => sum + t.minutes, 0) / (d.end - d.start);
+    const candidates = original.tasks
+      .filter((t) => t.at === null && t.by === null && !t.actual && t.id !== activeId)
+      .sort(
+        (a, b) =>
+          Number(countMissing(source, b.id)) - Number(countMissing(source, a.id)) ||
+          ['Low', 'Normal', 'High'].indexOf(a.rank) - ['Low', 'Normal', 'High'].indexOf(b.rank) ||
+          b.minutes - a.minutes,
+      );
+    const moves = [];
+    for (const t of candidates) {
+      const late = countMissing(source, t.id);
+      if (overflowOnly && !late) continue;
+      const from = { ...source.d, tasks: source.d.tasks.filter((v) => v.id !== t.id) };
+      const reduced = solve(from);
+      if (
+        !protectedTasks(
+          { ...source, plan: { blocks: source.plan.blocks.filter((b) => b.task.id !== t.id) } },
+          reduced,
+        )
+      )
+        continue;
+      const old = utilization(source.d);
+      const choices = rows
+        .slice(1)
+        .filter((row) => !row.off && row.d.tasks.length < 32 && !row.d.tasks.some((v) => v.id === t.id))
+        .map((row) => {
+          const d = { ...row.d, tasks: [...row.d.tasks, t] };
+          const score = utilization(d) + dates.indexOf(row.key) * 0.045 + (t.rank === 'High' ? 0.17 : 0);
+          return { row, d, score };
+        })
+        .sort((a, b) => a.score - b.score);
+      for (const { row, d, score } of choices) {
+        if (!late && score >= old) break;
+        const next = solve(d);
+        if (!next.blocks.some((b) => b.task.id === t.id) || !protectedTasks(row, next)) continue;
+        row.d = d;
+        row.plan = next;
+        source.d = from;
+        source.plan = reduced;
+        data.days[date] = from;
+        data.days[row.key] = d;
+        moves.push({ task: t, key: row.key, wasMissed: late });
+        break;
+      }
+    }
+    for (const m of moves)
+      m.start = rows.find((r) => r.key === m.key).plan.blocks.find((b) => b.task.id === m.task.id).start;
+    return { next: workspace(data), moves, rows };
+  }
   return {
+    balance,
     defaults,
     cleanDay,
     workspace,

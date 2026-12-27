@@ -13,7 +13,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <title>Dayweft · Adaptive day planner</title>
     <link rel="icon" type="image/svg+xml" href="mark.svg" />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=2" />
   </head>
   <body>
     <svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
@@ -121,7 +121,8 @@
           <div id="progress"></div>
           <div class="sub" id="completion"></div>
           <div id="task-list"></div>
-          <button class="wide quiet" id="carry">Move unfinished tasks →</button>
+          <button class="wide quiet" id="balance">Balance the next 7 days</button>
+          <button class="wide link" id="carry">Move unfinished tasks →</button>
         </section>
         <section class="panel schedule">
           <div class="row">
@@ -193,9 +194,9 @@
     <input id="upload" type="file" accept=".json" hidden />
     <noscript>Dayweft needs JavaScript to plan your day locally.</noscript>
     <script src="learning.js"></script>
-    <script src="planner.js"></script>
+    <script src="planner.js?v=2"></script>
     <script src="exchange.js"></script>
     <script src="art.js"></script>
-    <script src="app.js"></script>
+    <script src="app.js?v=2"></script>
   </body>
 </html>

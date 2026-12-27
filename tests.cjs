@@ -242,3 +242,73 @@ test('randomized feasibility checks and exhaustive priority comparison for 80 sm
     );
   }
 });
+test('week preview respects deadlines, logs, timers and appointments and leaves input intact', () => {
+  const key = '2026-12-27';
+  const d = X.seed();
+  d.tasks.push(task('past', { actual: 20 }));
+  const input = { version: 1, days: { [key]: d } };
+  const original = JSON.stringify(input);
+  const { moves, rows, next } = P.balance(input, key, { activeId: 'example6' });
+  assert.ok(moves.length);
+  assert.equal(rows.length, 7);
+  assert.equal(JSON.stringify(input), original);
+  for (const t of d.tasks.filter(
+    (t) => t.actual || t.at !== null || t.by !== null || t.id === 'example6',
+  )) {
+    assert.ok(next.days[key].tasks.some((v) => v.id === t.id));
+  }
+  for (const m of moves) {
+    const scheduled = P.solve(next.days[m.key]).blocks.find((b) => b.task.id === m.task.id);
+    assert.equal(scheduled.start, m.start);
+    assert.equal(m.task.by, null);
+    assert.equal(m.task.at, null);
+  }
+  assert.equal(Object.values(next.days).flatMap((d) => d.tasks).length, d.tasks.length);
+});
+test('overflow-only mode skips weekends and cannot displace an existing task', () => {
+  const key = '2026-12-25',
+    monday = '2026-12-28';
+  const source = day([task('pin', { at: 480, minutes: 30 }), task('overflow', { rank: 'High' })], {
+    end: 540,
+  });
+  const data = {
+    version: 1,
+    days: { [key]: source, [monday]: day([task('existing', { rank: 'Low' })], { end: 540 }) },
+  };
+  const r = P.balance(data, key, { overflowOnly: true, skipWeekend: true });
+  assert.equal(r.moves.length, 1);
+  assert.equal(r.moves[0].key, '2026-12-29');
+  assert.equal(r.rows[3].plan.blocks[0].task.id, 'existing');
+  assert.equal(r.rows[0].plan.missed.length, 0);
+});
+test('week balancing can leave an infeasible item in place without duplication', () => {
+  const key = '2026-12-25';
+  const d = day([task('huge', { minutes: 700 })]);
+  const a = P.balance({ version: 1, days: { [key]: d } }, key);
+  assert.equal(a.moves.length, 0);
+  assert.deepEqual(Object.keys(a.next.days), [key]);
+  assert.equal(a.rows[0].plan.missed.length, 1);
+});
+test('randomized weekly schedules protect existing work and retain every ID exactly once', () => {
+  for (let i = 0; i < 20; i++) {
+    const key = '2026-01-01',
+      days = {};
+    for (let j = 0; j < 7; j++)
+      days[P.shift(key, j)] = day(
+        Array.from({ length: j ? i % 4 : 9 }, (_, n) =>
+          task(j + '-' + n, { minutes: 15 + ((i * 11 + j * 7 + n * 17) % 82), after: 480 + n * 5 }),
+        ),
+        { end: 720 },
+      );
+    const a = P.balance({ version: 1, days }, key, { skipWeekend: !!(i % 2) });
+    const ids = (src) =>
+      Object.values(src)
+        .flatMap((day) => day.tasks.map((t) => t.id))
+        .sort();
+    assert.deepEqual(ids(days), ids(a.next.days));
+    for (const row of a.rows.slice(1)) {
+      const onPlan = row.plan.blocks.map((b) => b.task.id);
+      for (const b of row.before.blocks) assert.ok(onPlan.includes(b.task.id));
+    }
+  }
+});

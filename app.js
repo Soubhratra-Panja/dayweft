@@ -145,11 +145,21 @@
     const first = P.shift(date, -((new Date(date + 'T12:00:00').getDay() + 6) % 7));
     return Array.from({ length: 7 }, (_, i) => P.shift(first, i));
   }
+  const starterTasks = Exchange.seed().tasks;
+  function isExample(t) {
+    return (
+      !t.actual &&
+      t.id.startsWith('example') &&
+      starterTasks.some((s) =>
+        ['title', 'kind', 'minutes', 'at', 'by', 'after', 'rank'].every((k) => s[k] === t[k]),
+      )
+    );
+  }
   function daysUI() {
     $('today-label').textContent =
       (date === today() ? 'TODAY' : 'DAY PLANNER') + '   /   ' + date.slice(0, 4);
     $('day-title').textContent = dateName(date);
-    const example = day.tasks.some((t) => t.id.startsWith('example'));
+    const example = day.tasks.some(isExample);
     $('example').hidden = !example;
     $('week').replaceChildren(
       ...week().map((key) => {
@@ -161,7 +171,7 @@
           );
         btn.setAttribute('aria-pressed', key === date);
         btn.disabled = !P.validDate(key);
-        aria(btn, dateName(key) + ' · ' + d.tasks.length + ' tasks');
+        aria(btn, dateName(key) + ' · ' + d.tasks.length + (d.tasks.length === 1 ? ' task' : ' tasks'));
         btn.append(node('b', String(+key.slice(-2))));
         const track = node('div', '', 'mini');
         for (const t of d.tasks) {
@@ -264,6 +274,7 @@
     $('completion').textContent = n + ' of ' + tasks.length + ' complete';
     $('task-list').replaceChildren(...tasks.map((t) => item(t)));
     $('carry').disabled = tasks.length === n;
+    $('balance').disabled = tasks.length === n;
     $('duplicate').disabled = !tasks.length;
     if (!tasks.length) $('task-list').append(button('Add a task', () => taskForm(), 'wide quiet'));
   }
@@ -311,7 +322,10 @@
         );
       } else
         empty.append(
-          node('p', 'Nothing fits the current time window.'),
+          node(
+            'p',
+            plan.missed.length ? 'Nothing fits the current time window.' : 'All tasks are logged.',
+          ),
           button('Adjust day settings', settings, 'quiet'),
         );
       timeline.append(empty);
@@ -470,9 +484,7 @@
     set('go', date);
   };
   $('fresh').onclick = () =>
-    protect(() =>
-      changeDay({ ...day, tasks: day.tasks.filter((t) => !t.id.startsWith('example')), resume: null }),
-    );
+    protect(() => changeDay({ ...day, tasks: day.tasks.filter((t) => !isExample(t)), resume: null }));
   $('one-task').onclick = () => taskForm();
   $('plan-tab').onclick = () => {
     if (innerWidth <= 670) $('timeline').scrollIntoView({ block: 'start' });
@@ -603,7 +615,11 @@
     return (
       origin +
       (pred.used
-        ? ' Time adjusted using ' + pred.used + ' completed ' + pred.kind.toLowerCase() + ' tasks.'
+        ? ' Time adjusted using ' +
+          pred.used +
+          ' completed ' +
+          pred.kind.toLowerCase() +
+          (pred.used === 1 ? ' task.' : ' tasks.')
         : ' Time starts with the category default.')
     );
   }
@@ -638,7 +654,7 @@
       () => {
         const next = copy(data);
         if ($('replace-demo')?.checked)
-          next.days[date].tasks = next.days[date].tasks.filter((t) => !t.id.startsWith('example'));
+          next.days[date].tasks = next.days[date].tasks.filter((t) => !isExample(t));
         for (const [i, { task }] of rows.entries()) {
           const key = $('when' + i).value;
           const d = next.days[key] ?? P.defaults();
@@ -665,7 +681,7 @@
       'Schedule tasks',
       true,
     );
-    if (day.tasks.some((t) => t.id.startsWith('example'))) {
+    if (day.tasks.some(isExample)) {
       const label = node('label', '', 'chip'),
         box = node('input');
       box.type = 'checkbox';
@@ -784,6 +800,80 @@
     );
   }
   $('recover').onclick = replan;
+  $('balance').onclick = () => {
+    let candidate;
+    open(
+      'Balance the next 7 days',
+      `<p>Preview moving flexible work to lighter days. Appointments, completed tasks, tasks with deadlines and an active timer stay on their dates. Other start times may shift.</p>
+    <label class="chip"><input type="checkbox" id="only-overflow">Only move tasks that don’t fit</label>
+    <label class="chip"><input type="checkbox" id="skip-weekends">Keep weekends free of new tasks</label>
+    <div class="box" id="balance-chart"></div><div class="box tinted" id="moves"></div>`,
+      () => {
+        if (!candidate?.moves.length) return false;
+        commit(candidate.next);
+        notice(
+          'Moved ' +
+            candidate.moves.length +
+            (candidate.moves.length === 1 ? ' task.' : ' tasks.') +
+            ' Choose Undo to restore the previous week.',
+        );
+      },
+      'Apply moves',
+      true,
+    );
+    function preview() {
+      const chart = $('balance-chart'),
+        moves = $('moves');
+      chart.replaceChildren();
+      moves.replaceChildren();
+      actions.lastChild.disabled = true;
+      $('error').textContent = '';
+      try {
+        candidate = P.balance(data, date, {
+          overflowOnly: $('only-overflow').checked,
+          skipWeekend: $('skip-weekends').checked,
+          activeId: timer?.id,
+        });
+        chart.append(node('small', 'Scheduled minutes before → after'));
+        for (const row of candidate.rows) {
+          const line = node('div', '', 'week-load'),
+            graph = node('div'),
+            before = node('i'),
+            after = node('i');
+          const span = row.d.end - row.d.start;
+          before.style.width = (100 * row.before.used) / span + '%';
+          after.style.width = (100 * row.plan.used) / span + '%';
+          graph.append(before, after);
+          line.append(
+            node('span', dateName(row.key, { weekday: 'short', day: 'numeric' })),
+            graph,
+            node('b', row.before.used + ' → ' + row.plan.used),
+          );
+          chart.append(line);
+        }
+        if (!candidate.moves.length)
+          moves.append(node('p', 'No eligible move improves the plan with these settings.'));
+        for (const m of candidate.moves)
+          moves.append(
+            node(
+              'p',
+              m.task.title +
+                ' → ' +
+                dateName(m.key, { weekday: 'short', day: 'numeric', month: 'short' }) +
+                ' at ' +
+                P.clock(m.start),
+            ),
+          );
+        const left = candidate.rows[0].plan.missed.length;
+        if (left) moves.append(node('p', left + ' still unscheduled on the original day.'));
+        actions.lastChild.disabled = !candidate.moves.length;
+      } catch (e) {
+        $('error').textContent = e.message;
+      }
+    }
+    $('only-overflow').onchange = $('skip-weekends').onchange = preview;
+    preview();
+  };
   function transfer(move) {
     open(
       move ? 'Move unfinished work' : 'Copy a day',

@@ -1238,6 +1238,38 @@ dialog h2 {
     padding: 7px 9px;
   }
 }
+#carry {
+  margin-top: 7px;
+}
+.week-load {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 62px minmax(0, 1fr) 71px;
+  gap: 8px;
+  font-size: 12px;
+  margin: 10px 0;
+}
+.week-load div {
+  display: grid;
+  gap: 3px;
+  background: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.week-load div i {
+  height: 5px;
+  background: #aca6cc;
+  border-radius: 3px;
+}
+.week-load div i + i {
+  background: var(--blue);
+}
+.week-load b {
+  text-align: right;
+}
+#moves p + p {
+  margin-top: 6px;
+}
 @media print {
   header,
   #week,
